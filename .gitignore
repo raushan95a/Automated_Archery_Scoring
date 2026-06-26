@@ -1,0 +1,69 @@
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.cache/
+.coverage
+htmlcov/
+
+# ===== Virtual Environments =====
+venv/
+env/
+.venv/
+ENV/
+
+# ===== IDE / Editor =====
+.idea/
+.vscode/
+.secrets/
+*.swp
+*.swo
+
+# ===== OS =====
+.DS_Store
+Thumbs.db
+*~
+*.bak
+*.tmp
+
+# ===== Model Weights (large binaries) =====
+*.pt
+*.pth
+*.onnx
+models/weights/
+
+# ===== Datasets (large) =====
+data/raw/
+data/roboflow_download_v30_yolov11/
+data/annotated/
+data/test_images/
+Bullet hole object detection.v30i.yolov11/
+
+# ===== Archives =====
+*.zip
+*.tar.gz
+
+# ===== YOLO runs / training outputs =====
+runs/
+Ultralytics/
+results/logs/
+results/videos/
+results/images/
+
+# ===== Notebooks (large, use Colab links instead) =====
+*.ipynb
+
+# ===== Scratch / temp folders =====
+claude_fixed/
+share_with_claude/
+
+# ===== Agents config =====
+.agents/
