@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Archery Scoring AI</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%2322c55e'/%3E%3Ccircle cx='32' cy='32' r='20' fill='%23facc15'/%3E%3Ccircle cx='32' cy='32' r='12' fill='%23ef4444'/%3E%3Ccircle cx='32' cy='32' r='6'  fill='%23000'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">&#x1F3F9;</span>
+      <span>Archery Scoring AI</span>
+    </div>
+    <div class="status">
+      <span class="dot" id="statusDot"></span>
+      <span id="statusText">connecting…</span>
+    </div>
+  </header>
+
+  <main class="grid">
+    <!-- LEFT: Input panel -->
+    <section class="card">
+      <h2>1. Pick an image</h2>
+
+      <div id="dropzone" class="dropzone" tabindex="0">
+        <input id="fileInput" type="file" accept="image/*" hidden />
+        <div class="dropzone-inner">
+          <div class="dz-icon">&#x1F4F7;</div>
+          <div class="dz-title">Drag &amp; drop an image</div>
+          <div class="dz-sub">or click to browse</div>
+          <div class="dz-formats">JPG / PNG &middot; max 20 MB</div>
+        </div>
+      </div>
+
+      <div class="or-divider"><span>or</span></div>
+
+      <button id="webcamBtn" class="btn btn-secondary" type="button">
+        <span>&#x1F4F9;</span> Use webcam
+      </button>
+
+      <div id="webcamPanel" class="webcam hidden">
+        <video id="video" autoplay playsinline muted></video>
+        <div class="webcam-controls">
+          <button id="snapBtn" class="btn btn-primary" type="button" disabled>
+            &#x1F4F8; Capture
+          </button>
+          <button id="camStopBtn" class="btn btn-ghost" type="button">
+            Stop
+          </button>
+        </div>
+        <canvas id="canvas" hidden></canvas>
+      </div>
+
+      <h2>2. Settings</h2>
+
+
+      <label class="field field-toggle" title="Draws calibration circles on the image so you can verify the detected board center and scoring radius align with the actual printed rings.">
+        <span>Debug calibration</span>
+        <input id="debugCalib" type="checkbox" />
+        <span class="toggle-track"><span class="toggle-thumb"></span></span>
+        <span id="debugCalibHint" class="badge badge-warn hidden">ON</span>
+      </label>
+
+      <button id="scoreBtn" class="btn btn-primary btn-lg" type="button" disabled>
+        &#x1F3AF; Score the image
+      </button>
+
+      <div id="errorBox" class="error hidden"></div>
+
+      <div id="bulletScoresContainer" class="hidden">
+        <h3>Per-bullet scores</h3>
+        <div id="bulletList" class="bullet-list"></div>
+      </div>
+    </section>
+
+    <!-- RIGHT: Result panel -->
+    <section class="card">
+      <h2>Result</h2>
+
+      <div id="emptyState" class="empty">
+        <div class="empty-icon">&#x1F3F9;</div>
+        <p>Drop an image to begin.</p>
+      </div>
+
+      <div id="result" class="result hidden">
+        <div class="result-summary">
+          <div class="big-score">
+            <div class="big-score-value" id="totalScore">0.00</div>
+            <div class="big-score-label">total points</div>
+          </div>
+          <div class="meta">
+            <div><span>Bullets</span><b id="bulletCount">0</b></div>
+            <div><span>Backend</span><b id="backendDevice">–</b></div>
+            <div><span>Took</span><b id="elapsedMs">–</b></div>
+          </div>
+        </div>
+
+        <div class="image-frame">
+          <img id="annotatedImg" alt="Annotated target" />
+        </div>
+
+
+      </div>
+
+      <div id="loading" class="loading hidden">
+        <div class="spinner"></div>
+        <p>Scoring…</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>YOLOv11s &middot; 6 classes &middot; FITA/WA decimal scoring</span>
+    <a href="/docs" target="_blank">API docs &rarr;</a>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

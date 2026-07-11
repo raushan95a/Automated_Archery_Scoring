@@ -54,10 +54,13 @@
       </div>
 
       <h2>2. Settings</h2>
-      <label class="field">
-        <span>Confidence threshold</span>
-        <input id="confInput" type="range" min="0.05" max="0.95" step="0.05" value="0.40" />
-        <span id="confValue" class="badge">0.40</span>
+
+
+      <label class="field field-toggle" title="Draws calibration circles on the image so you can verify the detected board center and scoring radius align with the actual printed rings.">
+        <span>Debug calibration</span>
+        <input id="debugCalib" type="checkbox" />
+        <span class="toggle-track"><span class="toggle-thumb"></span></span>
+        <span id="debugCalibHint" class="badge badge-warn hidden">ON</span>
       </label>
 
       <button id="scoreBtn" class="btn btn-primary btn-lg" type="button" disabled>
@@ -65,6 +68,11 @@
       </button>
 
       <div id="errorBox" class="error hidden"></div>
+
+      <div id="bulletScoresContainer" class="hidden">
+        <h3>Per-bullet scores</h3>
+        <div id="bulletList" class="bullet-list"></div>
+      </div>
     </section>
 
     <!-- RIGHT: Result panel -->
@@ -93,8 +101,7 @@
           <img id="annotatedImg" alt="Annotated target" />
         </div>
 
-        <h3>Per-bullet scores</h3>
-        <div id="bulletList" class="bullet-list"></div>
+
       </div>
 
       <div id="loading" class="loading hidden">

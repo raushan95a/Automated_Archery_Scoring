@@ -1,0 +1,25 @@
+# bullet_scoring.yaml — Dataset config for bullet hole detection & scoring
+#
+# IMPORTANT — class merge required before training:
+#   Source dataset (project-bat/bullet-hole-object-detection) ships 13 raw classes:
+#     Target, black_contour, Bullet_0, Bullet_1, ... Bullet_10
+#   The Bullet_0..Bullet_10 classes are SCORING RING LABELS (0=miss, 10=bullseye),
+#   not distinct object types. Since we score by POSITION (2-decimal precision),
+#   not by discrete class, ALL Bullet_0..Bullet_10 labels must be merged into
+#   ONE class: `bullet_hole`.
+#
+# See docs/dataset_guide.md for the exact Roboflow merge steps.
+#
+# Note: paths are absolute so they resolve regardless of CWD.
+
+path: D:/Automated_Archery_Scoring/Bullet hole object detection.v30i.yolov11
+
+train: train/images
+val:   valid/images
+test:  test/images
+
+nc: 3
+names:
+  0: bullet_hole       # merged from Bullet_0..Bullet_10 (raw dataset)
+  1: target_board      # from raw class "Target"
+  2: black_contour     # from raw class "black_contour" — tight inner-ring boundary, used for precise bullseye center calibration

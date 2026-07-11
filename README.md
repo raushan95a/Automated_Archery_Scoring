@@ -555,17 +555,24 @@ def compute_score(bullet_x, bullet_y, board_cx, board_cy, board_radius):
 
 ---
 
-## ⚙️ Tech Stack
+## ⚙️ Tech Stack & Architecture Component Roles
 
-| Layer | Tool | Version |
-|-------|------|---------|
-| Detection Model | YOLOv11 (Ultralytics) | ≥8.3.0 |
-| CV Library | OpenCV | ≥4.9.0 |
-| Deep Learning | PyTorch | ≥2.2.0 |
-| API Server | FastAPI + Uvicorn | ≥0.110.0 |
-| Annotation Tool | Roboflow | Web (free) |
-| Experiment Tracking | MLflow | ≥2.12.0 |
-| Language | Python | 3.10+ |
+The system is built on a modern AI and Computer Vision stack to achieve real-time, high-precision shooting-target scoring:
+
+*   **Deep Learning Detector: YOLOv11 (Ultralytics)**
+    *   *Role*: The core neural network model responsible for object detection. It is trained on three custom classes: `bullet_hole`, `target_board`, and `black_contour`. It runs forward inference to localize objects and produces bounding boxes, class scores, and segmentation polygon masks (if trained with a `-seg` head).
+*   **Computer Vision Engine: OpenCV (cv2)**
+    *   *Role*: Handles image preprocessing, geometry, and final visualization rendering. It isolates target regions, runs **Otsu's thresholding** to segment dark areas, fits sub-pixel **ellipses** to contours, builds **3x3 Homography matrices** to correct for camera perspective tilt, and draws debug overlay lines (warped circles/ellipses, crosshairs, and score tags).
+*   **Deep Learning Runtime: PyTorch**
+    *   *Role*: Serves as the tensor execution backend for YOLOv11. It facilitates GPU/CUDA acceleration for fast real-time inference (up to ~60 FPS) and handles standard CPU fallbacks.
+*   **Web Backend API: FastAPI & Uvicorn**
+    *   *Role*: Powers the high-performance asynchronous REST API server. It exposes endpoints such as `/score` for target image uploads, executes the scoring pipeline, returns JSON response payloads, and automatically hosts interactive Swagger API docs (`/docs`).
+*   **Web UI Frontend: HTML5 / CSS3 / Vanilla JavaScript**
+    *   *Role*: A lightweight drag-and-drop web client interface that allows users to upload shooting cards, toggle visual calibration overlays (such as the "Debug Calibration" checkbox), and inspect score reports interactively in the browser.
+*   **Dataset Management: Roboflow**
+    *   *Role*: Hosts dataset versioning, augmentation, and image annotation pipelines. Sourced the project's 1.2k training images and performed the class re-mapping/merging (consolidating 13 raw classes into 3 main classes).
+*   **Quality Assurance: Pytest**
+    *   *Role*: Handles automated unit testing across scorer geometry, homography math, visualizer rendering, and FastAPI endpoint integrations.
 
 ---
 
@@ -611,9 +618,6 @@ MIT License — Free for educational and internship use.
 
 ## 👤 Author
 
-**Your Name**  
-Internship Project — [Company / College Name]  
-[your.email@example.com]
 
 ---
 

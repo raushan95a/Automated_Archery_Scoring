@@ -7,8 +7,10 @@ the board calibrator's ellipse fit and tilt correction.
 Classes (must match models/configs/bullet_scoring.yaml):
     0: bullet_hole
     1: target_board
-    2: black_contour   (detected and returned for QA/visualization only —
-                         NOT used for score calibration; see board_calibrator.py)
+    2: black_contour   (outer boundary of the printed black area;
+                        used by board_calibrator as the PRIMARY calibration
+                        source — its outer edge sits on ring-7 boundary at
+                        ratio 0.35 of the full scoring radius.)
 """
 
 from typing import List, Dict, Any, Optional, Tuple
@@ -88,9 +90,8 @@ class BulletDetector:
         """
         Convenience wrapper: detection + calibration (with tilt correction) + scoring.
 
-        Calibration uses target_board only (see board_calibrator.py). black_contour
-        is still returned in the detection output for QA/visualization, but does
-        not affect the score.
+        Calibration priority: black_contour polygon > black_contour bbox >
+        target_board polygon > target_board bbox (see board_calibrator.py).
         """
         from src.scoring.board_calibrator import calibrate
         from src.scoring.ring_scorer import score_bullets_from_detection, total_score
@@ -100,6 +101,7 @@ class BulletDetector:
             out["board"], out["black_contour"],
             board_polygon=out["board_polygon"],
             black_contour_polygon=out["black_contour_polygon"],
+            image=image,
         )
         scored = score_bullets_from_detection(
             out["bullet_holes"], calib,

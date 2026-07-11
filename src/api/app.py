@@ -33,6 +33,7 @@ from src.api.schemas import HealthResponse, ScoreResponse, BulletScore
 from src.detection.detector import BulletDetector
 from src.scoring.board_calibrator import calibrate
 from src.scoring.ring_scorer import score_bullets_from_detection, total_score
+from src.utils.visualizer import annotate_detection
 
 
 # Resolve where to write annotated images
@@ -64,7 +65,7 @@ def get_detector(weights: str = "models/weights/best.pt", conf: float = 0.4) -> 
 
 app = FastAPI(
     title="Bullet Hole Scoring API",
-    description="Detect bullet holes on a shooting target and return 2-decimal scores (0.00-10.00).",
+    description="Detect bullet holes on a shooting target and return 2-decimal scores (0.00-10.99).",
     version="1.0.0",
 )
 
@@ -126,8 +127,9 @@ def health():
 @app.post("/score", response_model=ScoreResponse)
 async def score(
     file: UploadFile = File(..., description="Image file (jpg/png)"),
-    conf: float = Form(0.4, ge=0.0, le=1.0),
+    conf: Optional[float] = Form(None, description="Confidence threshold (ignored, fixed at 0.4 internally)"),
     weights: str = Form("models/weights/best.pt"),
+    debug_calib: bool = Form(False, description="Overlay calibration circles for visual accuracy check"),
 ):
     """
     Upload an image → get a list of bullet-hole scores + a link to the annotated image.
@@ -141,8 +143,9 @@ async def score(
     if image is None:
         raise HTTPException(status_code=400, detail="Could not decode image")
 
+    fixed_conf = 0.4
     try:
-        detector = get_detector(weights=weights, conf=conf)
+        detector = get_detector(weights=weights, conf=fixed_conf)
     except HTTPException:
         raise
     except Exception as e:
@@ -154,6 +157,7 @@ async def score(
         out["board"], out["black_contour"],
         board_polygon=out["board_polygon"],
         black_contour_polygon=out["black_contour_polygon"],
+        image=image,
     )
     scored = score_bullets_from_detection(
         out["bullet_holes"], calib,
@@ -161,13 +165,18 @@ async def score(
     )
     total = total_score(scored)
 
-    # Save annotated image (Ultralytics' built-in plot draws all boxes)
+    # Save annotated image using our visualizer so each hole gets its
+    # numbered label (#0, #1 …) drawn on the image — matching the score chips.
+    # Pass calibration + debug_calib so optional debug circles are included.
     img_id = uuid.uuid4().hex[:12]
     out_name = f"api_score_{img_id}.jpg"
     out_path = RESULTS_DIR / out_name
     try:
-        annotated = out["raw_results"].plot()
-        ok = cv2.imwrite(str(out_path), annotated)
+        annotated_img = annotate_detection(
+            image, out, scored=scored, total=total,
+            calibration=calib, debug_calib=debug_calib,
+        )
+        ok = cv2.imwrite(str(out_path), annotated_img)
         if not ok:
             raise IOError(f"cv2.imwrite failed for {out_path}")
     except Exception as e:

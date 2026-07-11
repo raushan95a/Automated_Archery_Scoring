@@ -115,10 +115,219 @@ def draw_hole(
     if confidence is not None and confidence < LOW_CONFIDENCE_THRESHOLD:
         cv2.circle(img, (cx, cy), radius + 4, (0, 0, 255), 2, cv2.LINE_AA)
 
-    conf_str = f"  c={confidence:.2f}" if confidence is not None else ""
-    label = f"#{hole_id}  R{ring}  {score:.2f}{conf_str}"
+    label = f"#{hole_id}"
     label_y = max(20, cy - radius - 6)
     _draw_label(img, label, cx + radius + 2, label_y, color, (0, 0, 0))
+
+
+def draw_calibration_debug(
+    img: np.ndarray,
+    calibration: Dict[str, Any],
+    black_contour: Optional[Tuple[float, float, float, float]] = None,
+    black_contour_polygon: Optional[np.ndarray] = None,
+) -> None:
+    """
+    Draw the calibration reference circles so you can visually verify the
+    math lines up with the actual printed rings on the target.
+
+    Draws:
+      - CYAN dashed circle  : the full scoring radius (outer edge of ring 1 / board edge)
+      - CYAN crosshair      : calibrated center point
+      - MAGENTA dashed circle: inner edge of ring 1 / outer edge of ring 0 (ratio 0.95)
+      - GREEN dashed circle  : outer edge of ring 7 / inner edge of scoring area
+                                (ratio 0.38, black-area boundary)
+      - YELLOW dot           : center
+      - Legend label         : calibration source + radius in pixels
+
+    Args:
+      calibration  : dict from board_calibrator.calibrate() —
+                     needs 'cx', 'cy', 'radius'. May have 'homography'.
+      black_contour: optional detected black_contour bbox (cx,cy,w,h) —
+                     used as a fallback ORANGE comparison shape only when
+                     no polygon is available (see black_contour_polygon).
+      black_contour_polygon: optional Nx2 polygon points for black_contour,
+                     as returned by detector.py when the model has a
+                     segmentation head. When provided, ORANGE is drawn by
+                     fitting a true ellipse to these points and warping it
+                     the same way CYAN/GREEN/MAGENTA are — so on a tilted
+                     photo ORANGE correctly appears as a tilted ellipse
+                     instead of a perfect circle. Without this, ORANGE was
+                     drawn from the raw axis-aligned bbox as a plain circle
+                     with no tilt correction, which made it visually
+                     disagree with the other (correctly tilt-corrected)
+                     debug circles on any angled photo — a rendering bug,
+                     not a scoring bug (scores never used this bbox shape).
+    """
+    from src.scoring.board_calibrator import BLACK_CONTOUR_OUTER_RATIO
+
+    cx_cal = calibration["cx"]
+    cy_cal = calibration["cy"]
+    R = calibration["radius"]
+    has_hom = calibration.get("homography") is not None
+
+    h_img, w_img = img.shape[:2]
+
+    # Calculate H_inv if homography is present
+    H_inv = None
+    if has_hom:
+        try:
+            H_inv = np.linalg.inv(calibration["homography"])
+        except np.linalg.LinAlgError:
+            H_inv = None
+
+    def _draw_dashed_circle_warped(radius, color, gap=10, seg=8, thickness=2):
+        if radius <= 0:
+            return
+        
+        if H_inv is not None:
+            step = gap + seg
+            # Generate points for each dashed segment in dewarped space
+            for start_deg in range(0, 360, step):
+                pts_list = []
+                for deg in range(start_deg, start_deg + seg + 1):
+                    rad = np.deg2rad(deg)
+                    # Point on circle in dewarped space
+                    px = cx_cal + radius * np.cos(rad)
+                    py = cy_cal + radius * np.sin(rad)
+                    
+                    # Map back to image space
+                    pt = np.array([px, py, 1.0])
+                    warped = H_inv @ pt
+                    w = warped[2]
+                    if w != 0:
+                        pts_list.append([warped[0] / w, warped[1] / w])
+                
+                if len(pts_list) > 1:
+                    pts_np = np.array(pts_list, dtype=np.int32).reshape((-1, 1, 2))
+                    cv2.polylines(img, [pts_np], isClosed=False, color=color, thickness=thickness, lineType=cv2.LINE_AA)
+        else:
+            # Fallback to standard circle
+            icx, icy, ir = int(round(cx_cal)), int(round(cy_cal)), int(round(radius))
+            step = gap + seg
+            for start_deg in range(0, 360, step):
+                cv2.ellipse(
+                    img, (icx, icy), (ir, ir), 0,
+                    start_deg, start_deg + seg,
+                    color, thickness, cv2.LINE_AA,
+                )
+
+    def _dashed_circle(center, radius, color, gap=12, seg=6, thickness=2):
+        """Approximate dashed circle via short arcs (bbox-only fallback, no tilt)."""
+        if radius <= 0:
+            return
+        step = gap + seg
+        for start_deg in range(0, 360, step):
+            cv2.ellipse(
+                img, center, (radius, radius), 0,
+                start_deg, start_deg + seg,
+                color, thickness, cv2.LINE_AA,
+            )
+
+    def _dashed_ellipse_from_fit(polygon, color, gap=8, seg=8, thickness=2):
+        """
+        Fit a true ellipse to detected polygon points and draw it as a
+        dashed ellipse in image space (no extra warping needed — the
+        polygon points are already in real image coordinates, exactly as
+        YOLO detected them, tilt included).
+        """
+        if polygon is None or len(polygon) < 5:
+            return False
+        try:
+            (ecx, ecy), (minor, major), angle = cv2.fitEllipse(
+                np.asarray(polygon, dtype=np.float32)
+            )
+        except cv2.error:
+            return False
+        center = (int(round(ecx)), int(round(ecy)))
+        axes = (int(round(major / 2)), int(round(minor / 2)))
+        step = gap + seg
+        for start_deg in range(0, 360, step):
+            cv2.ellipse(
+                img, center, axes, angle,
+                start_deg, start_deg + seg,
+                color, thickness, cv2.LINE_AA,
+            )
+        cv2.circle(img, center, 4, color, -1, cv2.LINE_AA)
+        return True
+
+    # --- Full scoring radius (outer boundary of ring 1) ---
+    _draw_dashed_circle_warped(R, (255, 220, 0), gap=10, seg=8, thickness=2)   # CYAN-ish
+
+    # --- Black-area boundary (Ring 7 outer boundary) ---
+    black_r = R * BLACK_CONTOUR_OUTER_RATIO
+    _draw_dashed_circle_warped(black_r, (0, 220, 100), gap=8, seg=6, thickness=2)  # GREEN
+
+    # --- Ring-1 inner edge (ratio 0.95) ---
+    ring1_r = R * 0.95
+    _draw_dashed_circle_warped(ring1_r, (200, 0, 200), gap=8, seg=5, thickness=1)  # MAGENTA
+
+    # --- Crosshair at center ---
+    arm = max(18, R // 10)
+    if H_inv is not None:
+        def map_pt(x, y):
+            pt = np.array([x, y, 1.0])
+            w_pt = H_inv @ pt
+            w = w_pt[2]
+            return (int(round(w_pt[0] / w)), int(round(w_pt[1] / w)))
+        
+        c_img = map_pt(cx_cal, cy_cal)
+        left_img = map_pt(cx_cal - arm, cy_cal)
+        right_img = map_pt(cx_cal + arm, cy_cal)
+        up_img = map_pt(cx_cal, cy_cal - arm)
+        down_img = map_pt(cx_cal, cy_cal + arm)
+        
+        cv2.line(img, left_img, right_img, (0, 255, 255), 1, cv2.LINE_AA)
+        cv2.line(img, up_img, down_img, (0, 255, 255), 1, cv2.LINE_AA)
+        cv2.circle(img, c_img, 4, (0, 255, 255), -1, cv2.LINE_AA)
+    else:
+        icx, icy = int(round(cx_cal)), int(round(cy_cal))
+        cv2.line(img, (icx - arm, icy), (icx + arm, icy), (0, 255, 255), 1, cv2.LINE_AA)
+        cv2.line(img, (icx, icy - arm), (icx, icy + arm), (0, 255, 255), 1, cv2.LINE_AA)
+        cv2.circle(img, (icx, icy), 4, (0, 255, 255), -1, cv2.LINE_AA)
+
+    # --- Detected black_contour shape (ORANGE) for comparison ---
+    # Prefer fitting a true ellipse to the polygon (correctly shows tilt).
+    # Only fall back to the non-tilt-aware bbox circle when no polygon is
+    # available at all (e.g. a plain detection-only model with no -seg head).
+    drew_ellipse = _dashed_ellipse_from_fit(
+        black_contour_polygon, (0, 120, 255), gap=6, seg=8, thickness=2
+    )
+    if not drew_ellipse and black_contour is not None:
+        bcx, bcy, bw, bh = black_contour
+        bc_r = int(round(max(bw, bh) / 2))
+        _dashed_circle((int(bcx), int(bcy)), bc_r, (0, 120, 255), gap=6, seg=8, thickness=2)
+        cv2.circle(img, (int(bcx), int(bcy)), 4, (0, 120, 255), -1, cv2.LINE_AA)
+
+    # --- Legend (bottom-right corner) ---
+    src = calibration.get("source", "hom+ellipse" if has_hom else "bbox")
+    lines = [
+        f"CALIB DEBUG",
+        f"center: ({int(round(cx_cal))}, {int(round(cy_cal))})",
+        f"radius: {int(round(R))}px  src:{src}",
+        f"-- CYAN   = full board radius (ring 1 edge)",
+        f"-- GREEN  = est. ring 7 boundary ({BLACK_CONTOUR_OUTER_RATIO:.2f}R)",
+        f"-- MAGENTA= ring 1 inner edge (0.95R)",
+    ]
+    if black_contour is not None or black_contour_polygon is not None:
+        orange_desc = "fitted ellipse" if drew_ellipse else "bbox (no polygon, not tilt-corrected)"
+        lines.append(f"-- ORANGE = detected black_contour ({orange_desc})")
+
+    font, fscale, fthick = cv2.FONT_HERSHEY_SIMPLEX, 0.42, 1
+    lh = 18
+    panel_w = max(cv2.getTextSize(l, font, fscale, fthick)[0][0] for l in lines) + 14
+    panel_h = len(lines) * lh + 10
+    px = max(0, w_img - panel_w - 6)
+    py = max(0, h_img - panel_h - 6)
+
+    overlay = img.copy()
+    cv2.rectangle(overlay, (px, py), (px + panel_w, py + panel_h), (0, 0, 0), -1)
+    cv2.addWeighted(overlay, 0.65, img, 0.35, 0, img)
+    cv2.rectangle(img, (px, py), (px + panel_w, py + panel_h), (80, 80, 80), 1)
+
+    for i, line in enumerate(lines):
+        color = (0, 255, 255) if i == 0 else (200, 200, 200)
+        cv2.putText(img, line, (px + 6, py + (i + 1) * lh),
+                    font, fscale, color, fthick, cv2.LINE_AA)
 
 
 def draw_total(
@@ -163,6 +372,8 @@ def annotate_detection(
     scored: Optional[List[Dict[str, Any]]] = None,
     total: Optional[float] = None,
     draw_board_box: bool = True,
+    calibration: Optional[Dict[str, Any]] = None,
+    debug_calib: bool = False,
 ) -> np.ndarray:
     """
     Render a fully annotated copy of the image.
@@ -178,6 +389,11 @@ def annotate_detection(
         total:            optional total-score float for the top-left panel.
                           If None, computed from `scored`.
         draw_board_box:   if True, draws a box around the detected target_board.
+        calibration:      optional calibration dict from board_calibrator.calibrate().
+                          Required when debug_calib=True.
+        debug_calib:      if True, draw the calibration debug overlay — shows
+                          the scoring radius circle, center crosshair, and ring
+                          boundary estimates so you can verify alignment visually.
 
     Returns:
         A new BGR numpy array (caller's input is not modified).
@@ -187,6 +403,15 @@ def annotate_detection(
 
     if draw_board_box:
         draw_board(img, board)
+
+    # Calibration debug overlay — draw BEFORE holes so holes sit on top
+    if debug_calib and calibration is not None:
+        draw_calibration_debug(
+            img,
+            calibration,
+            black_contour=detection_result.get("black_contour"),
+            black_contour_polygon=detection_result.get("black_contour_polygon"),
+        )
 
     if scored is None:
         # No scoring info available — still label each hole by index so
@@ -201,7 +426,7 @@ def annotate_detection(
         draw_hole(img, result)
 
     total = total if total is not None else round(sum(r.get("score", 0.0) for r in scored), 2)
-    draw_total(img, total, scored)
+    # draw_total(img, total, scored)
 
     return img
 
@@ -213,9 +438,14 @@ def save_annotated(
     scored: Optional[List[Dict[str, Any]]] = None,
     total: Optional[float] = None,
     draw_board_box: bool = True,
+    calibration: Optional[Dict[str, Any]] = None,
+    debug_calib: bool = False,
 ) -> str:
     """Annotate and save to disk. Returns the path written."""
-    annotated = annotate_detection(image, detection_result, scored, total, draw_board_box)
+    annotated = annotate_detection(
+        image, detection_result, scored, total, draw_board_box,
+        calibration=calibration, debug_calib=debug_calib,
+    )
     os.makedirs(os.path.dirname(os.path.abspath(path)) or ".", exist_ok=True)
     ok = cv2.imwrite(path, annotated)
     if not ok:

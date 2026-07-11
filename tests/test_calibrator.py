@@ -8,6 +8,7 @@ import pytest
 
 from src.scoring.board_calibrator import (
     BLACK_CONTOUR_OUTER_RATIO,
+    BOARD_TO_SCORING_RATIO,
     calibrate,
     correct_point,
     _fit_ellipse,
@@ -55,7 +56,14 @@ def test_fit_ellipse_squashed_oval():
 def test_calibrate_bbox_fallback_no_polygons():
     """With only bbox tuples (no polygons), returns dict with homography=None."""
     out = calibrate(board=(500, 500, 800, 800))
-    assert out == {"cx": 500.0, "cy": 500.0, "radius": 400.0, "homography": None}
+    expected_radius = 400.0 * BOARD_TO_SCORING_RATIO
+    assert out == {
+        "cx": 500.0,
+        "cy": 500.0,
+        "radius": expected_radius,
+        "homography": None,
+        "source": "target_board_bbox",
+    }
 
 
 def test_calibrate_black_contour_preferred_over_board():
@@ -151,11 +159,11 @@ def test_correct_point_pulls_squashed_axis_back_out():
     H = out["homography"]
 
     # The ellipse fit reports (minor=120, major=400, angle=90deg) for this polygon:
-    # the squashed axis is along x (width 120), the long axis is along y (height 400).
-    # So a point that sits at the squashed (x) edge, (320 +/- 60, 240), should be
-    # pulled outward to (320 +/- 200, 240) after dewarping.
-    on_polygon_x = (320 + 60, 240)
-    cx_c, cy_c = correct_point(*on_polygon_x, H)
+    # the squashed axis is along y (height 120), the long axis is along x (width 400).
+    # So a point that sits at the squashed (y) edge, (320, 240 +/- 60), should be
+    # pulled outward to (320, 240 +/- 200) after dewarping.
+    on_polygon_y = (320, 240 + 60)
+    cx_c, cy_c = correct_point(*on_polygon_y, H)
     dist_after = ((cx_c - out["cx"]) ** 2 + (cy_c - out["cy"]) ** 2) ** 0.5
     assert dist_after > 150  # pulled outward; expect ~200
 
@@ -167,8 +175,8 @@ def test_score_bullets_from_detection_uses_calibration_dict():
     from src.scoring.ring_scorer import score_bullets_from_detection
     calib = {"cx": 500.0, "cy": 500.0, "radius": 250.0, "homography": None}
     scored = score_bullets_from_detection([(500, 500), (525, 500)], calib)
-    assert scored[0]["score"] == 10.00
-    assert 9.4 <= scored[1]["score"] <= 9.6
+    assert scored[0]["score"] == 10.99
+    assert 9.7 <= scored[1]["score"] <= 9.8
 
 
 def test_score_bullets_from_detection_none_calibration_returns_zero():

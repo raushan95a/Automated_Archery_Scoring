@@ -78,6 +78,7 @@ def main():
                     out["board"], out["black_contour"],
                     board_polygon=out["board_polygon"],
                     black_contour_polygon=out["black_contour_polygon"],
+                    image=frame,
                 )
                 scored = score_bullets_from_detection(
                     out["bullet_holes"], calib,

@@ -11,7 +11,7 @@ class BulletScore(BaseModel):
     bullet_id: int = Field(..., description="Stable 0-based bullet index, assigned in detection order")
     x: int = Field(..., description="Bullet hole center X (pixels)")
     y: int = Field(..., description="Bullet hole center Y (pixels)")
-    score: float = Field(..., ge=0.0, le=10.0, description="Decimal score 0.00-10.00")
+    score: float = Field(..., ge=0.0, le=10.99, description="Decimal score 0.00-10.99")
     ring: int = Field(0, ge=0, le=10, description="Integer ring (0-10) the hole landed in")
     confidence: Optional[float] = Field(
         None, ge=0.0, le=1.0,

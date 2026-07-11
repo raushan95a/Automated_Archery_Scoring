@@ -1,6 +1,6 @@
 """
 ring_scorer.py — Maps bullet hole (x, y) to a score using board calibration.
-Score range: 0.00 - 10.00 (2 decimal places, continuous interpolation within each ring).
+Score range: 0.00 - 10.99 (2 decimal places, continuous interpolation within each ring).
 
 Scoring model: 11-zone target (rings 0-10).
 
@@ -17,20 +17,19 @@ import math
 from typing import List, Tuple, Optional, Dict, Any
 
 
-# 11 ring bands (0..10), each (outer_ratio, score_at_inner_edge, score_at_outer_edge).
-# ratio = dist / board_radius. 0.0 = center, 1.0 = outermost edge.
+# 10 ring bands (1..10), each (outer_ratio, score_at_inner_edge, score_at_outer_edge, ring_label).
+# ratio = dist / board_radius. 0.0 = center, 1.0 = outermost edge of Ring 1.
 RINGS = [
-    (0.05, 10.00, 10.00, 10),  # Ring 10 - bullseye (flat 10.00 throughout)
-    (0.15, 10.00,  9.00,  9),
-    (0.25,  9.00,  8.00,  8),
-    (0.35,  8.00,  7.00,  7),
-    (0.45,  7.00,  6.00,  6),
-    (0.55,  6.00,  5.00,  5),
-    (0.65,  5.00,  4.00,  4),
-    (0.75,  4.00,  3.00,  3),
-    (0.85,  3.00,  2.00,  2),
-    (0.95,  2.00,  1.00,  1),
-    (1.00,  1.00,  0.00,  0),
+    (0.07395, 10.99, 10.00, 10),  # Ring 10 - bullseye (interpolates 10.99 down to 10.00)
+    (0.17685, 10.00,  9.00,  9),
+    (0.27974,  9.00,  8.00,  8),
+    (0.38264,  8.00,  7.00,  7),  # outer boundary of black area (Ring 7)
+    (0.48553,  7.00,  6.00,  6),
+    (0.58842,  6.00,  5.00,  5),
+    (0.69132,  5.00,  4.00,  4),
+    (0.79421,  4.00,  3.00,  3),
+    (0.89711,  3.00,  2.00,  2),
+    (1.00000,  2.00,  1.00,  1),
 ]
 
 DECIMAL_PRECISION = 2
@@ -46,7 +45,7 @@ def compute_score(
     """
     Returns (decimal_score, ring_label) for a bullet hole at (bullet_x, bullet_y).
 
-    decimal_score : 0.00-10.00, linear interpolation within each ring band.
+    decimal_score : 0.00-10.99, linear interpolation within each ring band.
     ring_label    : the integer ring (0-10) the hole landed in
                     (0 = outside the scoring rings but still touching the
                     board face / near-miss band; see compute_score's ratio>1
@@ -90,7 +89,7 @@ def score_all_bullets(
       {
         'id': int,                # stable 0-based index, assigned in input order
         'bullet': (x, y),         # corrected pixel coordinates used for scoring
-        'score': float,           # 0.00-10.00
+        'score': float,           # 0.00-10.99
         'ring': int,               # integer ring label 0-10
         'confidence': float|None, # detector confidence for this hole, if provided
       }
